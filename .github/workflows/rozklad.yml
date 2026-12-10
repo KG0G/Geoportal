@@ -1,0 +1,24 @@
+name: Odśwież rozkład odjazdów
+on:
+  schedule:
+    - cron: "15 2 * * *"   # codziennie ok. 3:15/4:15 czasu polskiego
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Zbuduj departures.json z GTFS ZTP Kraków
+        run: python scripts/build_schedule.py --out departures.json --days 3
+      - name: Zapisz zmiany
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add departures.json
+          git diff --cached --quiet || git commit -m "Aktualizacja rozkładu $(date -u +%F)"
+          git push

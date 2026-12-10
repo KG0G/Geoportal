@@ -1,0 +1,7 @@
+name = "uj-odjazdy"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Ustaw na adres swojej strony, np. "https://twoj-login.github.io"
+ALLOW_ORIGIN = "*"
