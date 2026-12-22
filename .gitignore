@@ -2,3 +2,4 @@ __pycache__/
 *.zip
 node_modules/
 .wrangler/
+data/osm_raw.json

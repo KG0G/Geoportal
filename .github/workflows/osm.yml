@@ -1,0 +1,28 @@
+name: Odśwież dane mapy (OpenStreetMap)
+on:
+  schedule:
+    - cron: "40 3 * * 1"   # w każdy poniedziałek
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: data-commit
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pobierz OSM i zbuduj warstwy oraz graf tras
+        run: python scripts/build_osm.py --out data
+      - name: Zapisz zmiany
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/layers data/graph.json data/meta.json
+          git diff --cached --quiet || git commit -m "Dane OSM $(date -u +%F)"
+          git pull --rebase
+          git push
