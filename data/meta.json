@@ -1,0 +1,44 @@
+{
+ "pobrano": "2026-12-22T14:10:46Z",
+ "osm_base": "2026-12-22T14:10:45Z",
+ "bbox": [
+  50.019,
+  19.89,
+  50.0345,
+  19.9175
+ ],
+ "warstwy": {
+  "kampus": 1,
+  "zielen": 1556,
+  "budowy": 14,
+  "woda": 7,
+  "budynki": 1585,
+  "budynki_uj": 24,
+  "wejscia": 410,
+  "gastronomia": 82,
+  "uslugi": 191,
+  "parkingi": 527,
+  "przystanki": 47,
+  "rowery": 71,
+  "drogi": 3024,
+  "bariery": 2311,
+  "tramwaj": 2
+ },
+ "graf": {
+  "wezly": 12724,
+  "krawedzie": 14054,
+  "skladowe": 17,
+  "najwieksze": [
+   12542,
+   31,
+   27,
+   26,
+   21,
+   16,
+   12,
+   12,
+   8,
+   8
+  ]
+ }
+}
