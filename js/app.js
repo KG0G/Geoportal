@@ -811,7 +811,7 @@ let hashSel = null;
 (function readHash() {
   const m = location.hash.match(/^#([\d.]+)\/([\d.]+)\/([\d.]+)(?:\/(\w+))?(?:\/((?:node|way|relation)-\d+))?/);
   if (m) { view.setZoom(+m[1]); view.setCenter(fromLL([+m[3], +m[2]])); if (m[4] && basemapDefs.some(b => b.id === m[4])) baseId = m[4]; hashSel = m[5] ? m[5].replace('-', '/') : null; }
-  else baseId = store.get('base', 'osm');
+  else baseId = store.get('base', CFG.base || 'osm');
 })();
 function findOsm(id) { for (const L of Object.values(LAYERS)) { if (!L.src || L.graph) continue; const f = L.src.getFeatures().find(x => x.get('osm') === id); if (f) return f; } return null; }
 function applyRouteParam() {
