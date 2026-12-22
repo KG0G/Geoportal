@@ -50,24 +50,67 @@ def query():
 out body geom qt;"""
 
 
-def fetch():
+def fetch_overpass():
     data = urllib.parse.urlencode({"data": query()}).encode()
-    last = None
-    for attempt in range(3):
-        for url in MIRRORS:
-            try:
-                req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
-                with urllib.request.urlopen(req, timeout=240) as r:
-                    j = json.load(r)
-                if j.get("elements"):
-                    print(f"Pobrano {len(j['elements'])} obiektów z {url}", file=sys.stderr)
-                    return j
-                last = f"pusta odpowiedź z {url}: {j.get('remark', '')}"
-            except Exception as e:  # noqa: BLE001 - próbujemy kolejnego serwera
-                last = f"{url}: {e}"
-            print("Nie udało się:", last, file=sys.stderr)
-        time.sleep(30 * (attempt + 1))
-    sys.exit(f"Overpass niedostępny: {last}")
+    for url in MIRRORS:
+        try:
+            req = urllib.request.Request(url, data=data, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=150) as r:
+                j = json.load(r)
+            if j.get("elements"):
+                print(f"Pobrano {len(j['elements'])} obiektów z {url}", file=sys.stderr)
+                return j
+            print(f"Pusta odpowiedź z {url}: {j.get('remark', '')}", file=sys.stderr)
+        except Exception as e:  # noqa: BLE001 - próbujemy kolejnego serwera
+            print(f"Overpass {url} nie odpowiedział: {e}", file=sys.stderr)
+    return None
+
+
+def fetch_osm_api():
+    """Zapas: główne API OSM (/map) w kafelkach, przeliczone do formatu Overpass (out geom)."""
+    import xml.etree.ElementTree as ET
+    S, W, N, E = BBOX
+    nodes, ways, rels = {}, {}, {}
+    steps = 3
+    for i in range(steps):
+        for k in range(steps):
+            s = S + (N - S) * i / steps
+            n = S + (N - S) * (i + 1) / steps
+            w = W + (E - W) * k / steps
+            e = W + (E - W) * (k + 1) / steps
+            url = f"https://api.openstreetmap.org/api/0.6/map?bbox={w:.5f},{s:.5f},{e:.5f},{n:.5f}"
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=180) as r:
+                root = ET.fromstring(r.read())
+            for el in root:
+                tags = {t.get("k"): t.get("v") for t in el.findall("tag")}
+                oid = int(el.get("id", 0))
+                if el.tag == "node":
+                    nodes[oid] = {"type": "node", "id": oid, "lat": float(el.get("lat")), "lon": float(el.get("lon")), **({"tags": tags} if tags else {})}
+                elif el.tag == "way":
+                    ways[oid] = {"type": "way", "id": oid, "nodes": [int(nd.get("ref")) for nd in el.findall("nd")], "tags": tags}
+                elif el.tag == "relation":
+                    rels[oid] = {"type": "relation", "id": oid, "members": [{"type": m.get("type"), "ref": int(m.get("ref")), "role": m.get("role")} for m in el.findall("member")], "tags": tags}
+            print(f"API OSM: kafelek {i},{k} gotowy", file=sys.stderr)
+            time.sleep(1)
+    for w in ways.values():
+        w["geometry"] = [{"lat": nodes[n]["lat"], "lon": nodes[n]["lon"]} if n in nodes else None for n in w["nodes"]]
+    for r in rels.values():
+        for m in r["members"]:
+            if m["type"] == "way" and m["ref"] in ways:
+                m["geometry"] = [g for g in ways[m["ref"]]["geometry"] if g]
+    keep_nodes = [n for n in nodes.values() if n.get("tags")]
+    els = keep_nodes + list(ways.values()) + list(rels.values())
+    print(f"Pobrano {len(els)} obiektów z API OSM", file=sys.stderr)
+    return {"elements": els, "osm3s": {"timestamp_osm_base": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}}
+
+
+def fetch():
+    j = fetch_overpass()
+    if j:
+        return j
+    print("Przechodzę na główne API OSM.", file=sys.stderr)
+    return fetch_osm_api()
 
 
 def hav(a, b):
