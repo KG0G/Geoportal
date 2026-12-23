@@ -48,7 +48,7 @@ const map = new ol.Map({
   controls: ol.control.defaults.defaults({ attributionOptions: { collapsible: true, collapsed: false }, rotateOptions: { tipLabel: 'Północ u góry' }, zoomOptions: { zoomInTipLabel: 'Przybliż', zoomOutTipLabel: 'Oddal' } }).extend([
     new ol.control.ScaleLine({ units: 'metric', bar: false }),
     new ol.control.FullScreen({ tipLabel: 'Pełny ekran', source: 'app' }),
-    new ol.control.ZoomToExtent({ label: '⌂', tipLabel: 'Pokaż cały kampus', extent: ol.proj.transformExtent([19.8975, 50.0232, 19.9128, 50.0326], 'EPSG:4326', 'EPSG:3857') }),
+    new (class extends ol.control.ZoomToExtent { handleZoomToExtent() { this.getMap().getView().fit(this.extent, { padding: innerWidth > 820 ? [30, 100, 30, 430] : [20, 74, 170, 14], duration: dur }); } })({ label: '⌂', tipLabel: 'Pokaż cały kampus', extent: ol.proj.transformExtent([19.8975, 50.0232, 19.9128, 50.0326], 'EPSG:4326', 'EPSG:3857') }),
     new ol.control.OverviewMap({ collapsed: true, tipLabel: 'Mapa poglądowa', layers: [new ol.layer.Tile({ source: new ol.source.OSM() })] }),
   ]),
 });
@@ -62,62 +62,82 @@ function setBase(id) {
     src.on('tileloadend', () => baseOk++);
     src.on('tileloaderror', () => { baseFail++; if (baseFail === 6 && !baseOk) { toast(`Podkład „${d.name}” się nie ładuje. Przełączam na plan wektorowy.`, 4000); setBase('plan'); syncBaseUI(); } });
   }
-  document.querySelector('.map').style.background = d.id === 'plan' ? (isDark() ? '#0f1c23' : '#f4f3ec') : '';
-  store.set('base', baseId); applyThemeStyles(); permalink();
+  document.querySelector('.map').style.background = d.id === 'plan' ? (isDark() ? '#121c22' : '#e7ece8') : '';
+  store.set('base2', baseId); applyThemeStyles(); permalink();
 }
 
 /* ---------- Style warstw ---------- */
 const C = () => isDark()
-  ? { green: '#1d3527', water: '#1c4458', bld: '#2a3a42', bldS: '#3a4d57', uj: '#3d6fc4', ujS: '#a8c6ff', road: '#2f4651', casing: '#081217', path: '#c98a5a', text: '#e5eef2', halo: '#0f1c23', campus: '#8ab6ff', constr: '#3a3324' }
-  : { green: '#d6e7c0', water: '#a9d6e8', bld: '#d9d5ca', bldS: '#bfb9aa', uj: '#1f4e9c', ujS: '#123468', road: '#ffffff', casing: '#c9c3b3', path: '#a8551b', text: '#13242e', halo: '#ffffff', campus: '#1f4e9c', constr: '#eadfca' };
+  ? { green: '#1b2e25', water: '#1b3c4d', bld: '#25323a', bldTop: '#2e3d46', road: '#33434d', casing: '#0c1418', path: '#3c4d57', pathCase: '#0c1418', text: '#e8eef4', halo: '#121c22', campus: '#8fb2ff', constr: '#2d2a22', steps: '#9fb0bf' }
+  : { green: '#cadcc1', water: '#a7cfe0', bld: '#bfc8c4', bldTop: '#d4dbd7', road: '#ffffff', casing: '#c9d1cd', path: '#ffffff', pathCase: '#d3dbd6', text: '#14284b', halo: '#ffffff', campus: '#2350a0', constr: '#e2ddd0', steps: '#55657c' };
+/* Kolor budynku = wydział, jak w systemie oznakowania kampusu */
+const FACULTY = [
+  [/Biochemii/, '#0e9a97'], [/Matematyki/, '#2f6bd8'], [/Fizyki/, '#6a4bc4'], [/Chemii/, '#d6453d'],
+  [/Biologii|Zoologii|Botaniki|Przyrodnicz/, '#2f9e5b'], [/Geolog/, '#a0662e'], [/Zarządzania|Komunikacji/, '#dd7a1f'],
+  [/Innowacji|Biotechnologii/, '#c23d8a'],
+];
+const facultyColor = f => { const t = (f.get('nazwa') || '') + ' ' + (f.get('jednostki') || '') + ' ' + (f.get('name') || ''); for (const [re, c] of FACULTY) if (re.test(t)) return c; return '#5b6f8f'; };
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const ch = i => Math.max(0, Math.min(255, Math.round(((n >> i) & 255) * k))); return '#' + [16, 8, 0].map(i => ch(i).toString(16).padStart(2, '0')).join(''); };
+/* „Wysokość” budynku: przesunięty w górę dach na ciemniejszej podstawie (efekt 2,5D) */
+const lifted = (f, res, px) => { const g = f.getGeometry().clone(); g.translate(0, res * px); return g; };
 const styleCache = new Map();
 const cached = (k, f) => { let s = styleCache.get(k); if (!s) { s = f(); styleCache.set(k, s); } return s; };
 function applyThemeStyles() { styleCache.clear(); Object.values(LAYERS).forEach(l => l.ol && l.ol.changed()); }
-const txt = (text, o = {}) => new ol.style.Text({ text, font: `${o.w || 600} ${o.size || 12}px Overpass, sans-serif`, fill: new ol.style.Fill({ color: o.color || C().text }), stroke: new ol.style.Stroke({ color: o.halo || C().halo, width: 3 }), overflow: !!o.overflow, placement: o.placement || 'point', offsetY: o.dy || 0, maxAngle: 0.6, textBaseline: o.base || 'middle', padding: [2, 2, 2, 2] });
+const txt = (text, o = {}) => new ol.style.Text({ text, font: `${o.w || 600} ${o.size || 12}px "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", sans-serif`, fill: new ol.style.Fill({ color: o.color || C().text }), stroke: new ol.style.Stroke({ color: o.halo || C().halo, width: 3 }), overflow: !!o.overflow, placement: o.placement || 'point', offsetY: o.dy || 0, maxAngle: 0.6, textBaseline: o.base || 'middle', padding: [2, 2, 2, 2] });
 const badge = (letter, color, r = 10, txtColor = '#fff') => cached('b' + letter + color + r, () => new ol.style.Style({
   image: new ol.style.Circle({ radius: r, fill: new ol.style.Fill({ color }), stroke: new ol.style.Stroke({ color: '#fff', width: 2 }) }),
-  text: new ol.style.Text({ text: letter, font: `800 ${Math.round(r * 1.1)}px Overpass, sans-serif`, fill: new ol.style.Fill({ color: txtColor }) }),
+  text: new ol.style.Text({ text: letter, font: `800 ${Math.round(r * 1.1)}px "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", sans-serif`, fill: new ol.style.Fill({ color: txtColor }) }),
 }));
 const ptOrCentroid = new ol.style.Style({ geometry: f => { const g = f.getGeometry(); const t = g.getType(); return t === 'Polygon' ? g.getInteriorPoint() : t === 'MultiPolygon' ? g.getInteriorPoints().getPoint(0) : g; } });
 const zoomOf = r => view.getZoomForResolution(r);
 
-const ROADW = { 'ulica główna': 9, 'ulica': 7, 'ulica osiedlowa': 5, 'droga wewnętrzna': 4 };
+const ROADW = { 'ulica główna': 11, 'ulica': 8, 'ulica osiedlowa': 6, 'droga wewnętrzna': 4.5 };
 function roadStyle(f, res) {
   const k = f.get('klasa'), z = zoomOf(res), c = C(), sc = Math.pow(2, z - 17);
   const name = f.get('name');
   if (ROADW[k]) {
     const w = Math.max(1.5, ROADW[k] * sc);
-    const st = [new ol.style.Style({ zIndex: 1, stroke: new ol.style.Stroke({ color: c.casing, width: w + 2 }) }), new ol.style.Style({ zIndex: 2, stroke: new ol.style.Stroke({ color: c.road, width: w }) })];
-    if (name && z >= 16) st.push(new ol.style.Style({ zIndex: 9, text: txt(name, { placement: 'line', size: 11, w: 600, color: isDark() ? '#b9c8cf' : '#5a6a72' }) }));
+    const st = [new ol.style.Style({ zIndex: 1, stroke: new ol.style.Stroke({ color: c.casing, width: w + 2.5 }) }), new ol.style.Style({ zIndex: 2, stroke: new ol.style.Stroke({ color: c.road, width: w }) })];
+    if (name && z >= 15.8) st.push(new ol.style.Style({ zIndex: 9, text: txt(name, { placement: 'line', size: z >= 18 ? 13 : 12, w: 700, color: isDark() ? '#b8c6d3' : '#55657c' }) }));
     return st;
   }
   if (z < 15.5) return null;
-  if (k === 'przejście') return cached('cross' + Math.round(z), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: isDark() ? '#cfd8dc' : '#ffffff', width: Math.max(2, 5 * sc), lineDash: [2, 2] }) })]);
-  if (k === 'schody') return cached('steps' + Math.round(z), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.path, width: Math.max(2, 4 * sc), lineDash: [1.5, 2.5], lineCap: 'butt' }) })]);
-  if (k === 'droga pieszo-rowerowa') return cached('cyc' + Math.round(z), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: isDark() ? '#5aa37a' : '#3c8a5d', width: 1.6, lineDash: [5, 4] }) })]);
+  const pw = Math.max(1.3, Math.min(4, 2.2 * sc));
+  if (k === 'przejście') return cached('cross' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 4, stroke: new ol.style.Stroke({ color: isDark() ? '#d0dae3' : '#14284b', width: Math.max(3, 6 * sc), lineDash: [1.5, 2.5], lineCap: 'butt' }) })]);
+  if (k === 'schody') return cached('steps' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.pathCase, width: pw + 3 }) }), new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.steps, width: pw + 2, lineDash: [1.2, 2], lineCap: 'butt' }) })]);
+  if (k === 'droga pieszo-rowerowa') return cached('cyc' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.pathCase, width: pw + 2 }) }), new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: isDark() ? '#4f8f6a' : '#bfe0c9', width: pw }) })]);
   if (f.get('pieszo') === 'nie') return null;
-  return cached('path' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.path, width: z >= 18 ? 2 : 1.4, lineDash: [3, 3], lineCap: 'butt' }) })]);
+  const unpaved = ['ground', 'dirt', 'grass', 'earth', 'mud', 'unpaved', 'compacted', 'fine_gravel', 'gravel'].includes(f.get('surface')) || f.get('highway') === 'path' && !f.get('surface');
+  if (unpaved) return cached('trail' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: isDark() ? '#7a8b6c' : '#8fa47f', width: Math.max(1.2, pw * 0.7), lineDash: [4, 3] }) })]);
+  return cached('path' + Math.round(z * 2), () => [new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.pathCase, width: pw + 2 }) }), new ol.style.Style({ zIndex: 3, stroke: new ol.style.Stroke({ color: c.path, width: pw }) })]);
 }
 const polyFill = (fill, stroke, w = 1, dash) => new ol.style.Style({ fill: new ol.style.Fill({ color: fill }), stroke: stroke ? new ol.style.Stroke({ color: stroke, width: w, lineDash: dash }) : undefined });
 function ujStyle(f, res) {
-  const z = zoomOf(res), c = C();
-  const st = [cached('ujb', () => polyFill(c.uj + 'd9', c.ujS, 1.2))];
+  const z = zoomOf(res), col = facultyColor(f), h = z >= 18 ? 5 : z >= 16.5 ? 3 : 0;
+  const st = [cached('ujb' + col, () => polyFill(shade(col, 0.62), null))];
+  st.push(h ? new ol.style.Style({ geometry: lifted(f, res, h), fill: new ol.style.Fill({ color: col }), stroke: new ol.style.Stroke({ color: shade(col, 1.25), width: 1 }) }) : cached('ujt' + col, () => polyFill(col, null)));
   const n = f.get('nazwa');
-  if (n && z >= 16.3) st.push(new ol.style.Style({ geometry: ptOrCentroid.getGeometry(), text: txt(shorten(n, z), { size: z > 17.5 ? 13 : 11.5, w: 800, color: '#fff', halo: c.ujS, overflow: z > 18 }) }));
+  if (n && z >= 15.8) st.push(new ol.style.Style({ geometry: (() => { const g = ptOrCentroid.getGeometry()(f).clone(); g.translate(0, res * h); return g; })(), text: txt(shorten(n, z), { size: z > 17.5 ? 14 : 12.5, w: 800, color: '#ffffff', halo: shade(col, 0.55), overflow: z > 18.3 }) }));
   return st;
 }
+function bldStyle(f, res) {
+  const z = zoomOf(res), c = C();
+  if (z < 17) return cached('bldflat', () => polyFill(c.bldTop, c.bld, 0.8));
+  return [cached('bldbase', () => polyFill(c.bld, null)), new ol.style.Style({ geometry: lifted(f, res, z >= 18 ? 2.5 : 1.5), fill: new ol.style.Fill({ color: c.bldTop }), stroke: new ol.style.Stroke({ color: isDark() ? '#3a4a54' : '#e6ebe8', width: 0.8 }) })];
+}
 function shorten(n, z) {
-  if (z > 18) return n;
-  return n.replace('Wydział ', 'W. ').replace('Instytut ', 'Inst. ').replace('Biochemii, Biofizyki i Biotechnologii', 'Biochemii, Biofiz. i Biotech.').replace('Fizyki, Astronomii i Informatyki Stosowanej', 'FAIS').replace('Zarządzania i Komunikacji Społecznej', 'Zarządzania i KS').replace('Matematyki i Informatyki', 'Mat. i Inf.');
+  n = n.replace(/ Uniwersytetu Jagiellońskiego$/, '');
+  if (z > 18.3) return n;
+  return n.replace('Biblioteka Wydziału ', 'Bibl. W. ').replace('Wydział ', 'W. ').replace('Instytut ', 'Inst. ').replace('Biochemii, Biofizyki i Biotechnologii', 'Biochemii, Biofiz. i Biotech.').replace('Fizyki, Astronomii i Informatyki Stosowanej', 'FAIS').replace('Zarządzania i Komunikacji Społecznej', 'Zarządzania i KS').replace('Matematyki i Informatyki', 'Mat. i Inf.');
 }
 function entranceStyle(f, res) {
-  const z = zoomOf(res); if (z < 17) return null;
+  const z = zoomOf(res); const inside = inCampus(f); if (z < (inside ? 17 : 18.6)) return null;
   const e = f.get('entrance') || (f.get('door') ? 'yes' : '');
-  const main = e === 'main', svc = e === 'service' || e === 'emergency' || e === 'exit';
+  const main = e === 'main' && inside, svc = e === 'service' || e === 'emergency' || e === 'exit';
   const wh = f.get('wheelchair') === 'yes';
   const r = main ? 6 : svc ? 3.5 : 4.5;
   return cached('ent' + e + wh + Math.round(z), () => {
-    const s = [new ol.style.Style({ zIndex: 20, image: new ol.style.RegularShape({ points: 4, radius: r * 1.3, angle: Math.PI / 4, fill: new ol.style.Fill({ color: main ? '#13242e' : svc ? '#9aa4a9' : '#4b5a62' }), stroke: new ol.style.Stroke({ color: wh ? '#16a34a' : '#fff', width: wh ? 2.5 : 1.5 }) }) })];
+    const s = [new ol.style.Style({ zIndex: 20, image: new ol.style.RegularShape({ points: 4, radius: r * 1.3, angle: Math.PI / 4, fill: new ol.style.Fill({ color: main ? '#f2a900' : svc ? '#9aa6b4' : '#14284b' }), stroke: new ol.style.Stroke({ color: wh ? '#1f8a4c' : main ? '#14284b' : '#fff', width: wh ? 2.5 : 1.5 }) }) })];
     if (main && z >= 18.5) s.push(new ol.style.Style({ zIndex: 21, text: txt('wejście', { size: 11, dy: -13 }) }));
     return s;
   });
@@ -125,13 +145,14 @@ function entranceStyle(f, res) {
 function stopStyle(f, res) {
   const z = zoomOf(res);
   const tram = f.get('tram') === 'yes' || f.get('railway') === 'tram_stop' || /tram/i.test(f.get('route_ref') || '') && !f.get('bus');
-  const s = [badge(tram ? 'T' : 'A', tram ? '#d6127e' : '#1f4e9c', z >= 17 ? 11 : 8)];
-  if (z >= 17.3 && f.get('name')) s.push(new ol.style.Style({ text: txt(f.get('name'), { size: 11.5, dy: 18, w: 700 }) }));
+  const s = [badge(tram ? 'T' : 'A', tram ? '#c8177a' : '#2350a0', z >= 17 ? 12 : 8.5)];
+  if (z >= 17.3 && f.get('name')) s.push(new ol.style.Style({ text: txt(f.get('name'), { size: 12.5, dy: 20, w: 800 }) }));
   return s;
 }
-function poiStyle(letter, color) {
+function inCampus(f) { let v = f.get('_in'); if (v === undefined) { const k = LAYERS.kampus.src.getFeatures()[0]; v = k ? k.getGeometry().intersectsCoordinate(ol.extent.getCenter(f.getGeometry().getExtent())) : true; f.set('_in', v, true); } return v; }
+function poiStyle(letter, color, zin = 16.5, zout = 17.8) {
   return (f, res) => {
-    const z = zoomOf(res); if (z < 16.5) return null;
+    const z = zoomOf(res); if (z < (inCampus(f) ? zin : zout)) return null;
     const g = f.getGeometry().getType();
     const s = [];
     if (g === 'Polygon' || g === 'MultiPolygon') s.push(cached('pp' + color, () => polyFill(color + '22', color + 'aa', 1)));
@@ -145,7 +166,7 @@ function parkingStyle(f, res) {
   const z = zoomOf(res); if (z < 15.5) return null;
   const acc = f.get('access'), kind = f.get('parking');
   const priv = ['private', 'no', 'permit'].includes(acc), cust = acc === 'customers';
-  const col = priv ? '#7b8a91' : cust ? '#4c7fd6' : '#1f63d6';
+  const col = priv ? '#8a97a8' : cust ? '#5f8fe0' : '#3a6fd1';
   if (f.get('amenity') === 'parking_entrance') return z >= 18 ? [badge('↓', col, 7)] : null;
   const poly = f.getGeometry().getType() !== 'Point';
   const side = kind === 'street_side' || kind === 'lane';
@@ -161,22 +182,22 @@ function parkingStyle(f, res) {
 /* ---------- Definicje warstw ---------- */
 const GROUPS = [['kampus', 'Kampus UJ'], ['dojazd', 'Dojazd i odwiedzający'], ['tlo', 'Plan (dane OSM)'], ['urzedowe', 'Dane urzędowe (GUGiK)'], ['analizy', 'Analizy']];
 const LAYERS = {
-  zielen: { t: 'Zieleń', g: 'tlo', z: 1, on: true, sw: () => C().green, style: () => cached('zielen', () => polyFill(C().green, null)) },
+  zielen: { t: 'Zieleń', g: 'tlo', z: 1, on: true, sw: () => C().green, style: f => ['forest', 'wood'].includes(f.get('landuse') || f.get('natural')) ? cached('las', () => polyFill(isDark() ? '#1a3024' : '#b9d3ad', null)) : cached('zielen', () => polyFill(C().green, null)) },
   woda: { t: 'Woda', g: 'tlo', z: 2, on: true, sw: () => C().water, style: () => cached('woda', () => polyFill(C().water, null)) },
-  budowy: { t: 'Place budowy', g: 'tlo', z: 2, on: true, sw: () => C().constr, style: () => cached('budowy', () => polyFill(C().constr, '#b9a27a', 1, [4, 3])) },
-  drogi: { t: 'Ulice i ścieżki', g: 'tlo', z: 4, on: true, sw: () => '#a8551b', kind: 'ln', style: roadStyle, legend: [['ulica', '#ffffff'], ['ścieżka/chodnik', '#a8551b'], ['schody', '#7a3d12']] },
-  tramwaj: { t: 'Torowisko', g: 'tlo', z: 5, on: true, sw: () => '#5a6a72', kind: 'ln', style: () => cached('tram', () => [new ol.style.Style({ stroke: new ol.style.Stroke({ color: isDark() ? '#9db0b9' : '#5a6a72', width: 2.5 }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: isDark() ? '#0f1c23' : '#fff', width: 1.2, lineDash: [6, 6] }) })]) },
-  budynki: { t: 'Pozostałe budynki', g: 'tlo', z: 6, on: true, sw: () => C().bld, style: () => cached('bld', () => polyFill(C().bld, C().bldS, 0.8)) },
-  kampus: { t: 'Granica kampusu', g: 'kampus', z: 3, on: true, sw: () => C().campus, kind: 'ln', style: () => cached('camp', () => polyFill(isDark() ? 'rgba(138,182,255,.06)' : 'rgba(31,78,156,.05)', C().campus, 2, [8, 6])) },
-  budynki_uj: { t: 'Budynki UJ', g: 'kampus', z: 8, on: true, sw: () => C().uj, style: ujStyle, label: 'nazwa' },
-  wejscia: { t: 'Wejścia', g: 'kampus', z: 20, on: true, sw: () => '#13242e', kind: 'pt', style: entranceStyle, note: 'od zoomu 17', legend: [['główne', '#13242e'], ['zwykłe', '#4b5a62'], ['boczne/techn.', '#9aa4a9'], ['bez barier', '#16a34a']] },
-  przystanki: { t: 'Przystanki', g: 'dojazd', z: 30, on: true, sw: () => '#d6127e', kind: 'pt', style: stopStyle, legend: [['tramwaj', '#d6127e'], ['autobus', '#1f4e9c']] },
-  parkingi: { t: 'Parkingi', g: 'dojazd', z: 15, on: true, sw: () => '#1f63d6', kind: 'pt', style: parkingStyle, legend: [['publiczny', '#1f63d6'], ['dla klientów', '#4c7fd6'], ['prywatny', '#7b8a91']] },
-  rowery: { t: 'Rowery', g: 'dojazd', z: 16, on: true, sw: () => '#15803d', kind: 'pt', style: poiStyle('B', '#15803d') },
-  gastronomia: { t: 'Jedzenie i sklepy', g: 'dojazd', z: 17, on: true, sw: () => '#c2410c', kind: 'pt', style: poiStyle('J', '#c2410c') },
-  uslugi: { t: 'Usługi', g: 'dojazd', z: 17, on: true, sw: () => '#7b3fa0', kind: 'pt', style: poiStyle('U', '#7b3fa0') },
+  budowy: { t: 'Place budowy', g: 'tlo', z: 2, on: true, sw: () => C().constr, style: () => cached('budowy', () => polyFill(C().constr, isDark() ? '#5a5442' : '#c9bfa6', 1, [4, 3])) },
+  drogi: { t: 'Ulice i ścieżki', g: 'tlo', z: 4, on: true, sw: () => '#ffffff', kind: 'ln', style: roadStyle, legend: [['ulica, chodnik', '#ffffff'], ['ścieżka gruntowa', '#8fa47f'], ['schody', '#55657c'], ['rowerowa', '#bfe0c9']] },
+  tramwaj: { t: 'Torowisko', g: 'tlo', z: 5, on: true, sw: () => '#5a6a72', kind: 'ln', style: () => cached('tram', () => [new ol.style.Style({ stroke: new ol.style.Stroke({ color: isDark() ? '#7e8f9c' : '#8a97a8', width: 3 }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: isDark() ? '#121c22' : '#e7ece8', width: 1.2, lineDash: [5, 5] }) })]) },
+  budynki: { t: 'Pozostałe budynki', g: 'tlo', z: 6, on: true, sw: () => C().bldTop, style: bldStyle },
+  kampus: { t: 'Granica kampusu', g: 'kampus', z: 3, on: true, sw: () => C().campus, kind: 'ln', style: () => cached('camp', () => polyFill(isDark() ? 'rgba(143,178,255,.03)' : 'rgba(255,255,255,.18)', isDark() ? 'rgba(143,178,255,.55)' : 'rgba(35,80,160,.5)', 2.5)) },
+  budynki_uj: { t: 'Budynki UJ', g: 'kampus', z: 8, on: true, sw: () => '#2f6bd8', style: ujStyle, label: 'nazwa', note: 'kolor = wydział' },
+  wejscia: { t: 'Wejścia', g: 'kampus', z: 20, on: true, sw: () => '#f2a900', kind: 'pt', style: entranceStyle, note: 'od zoomu 17', legend: [['główne', '#f2a900'], ['zwykłe', '#14284b'], ['boczne, techniczne', '#9aa6b4'], ['bez barier', '#1f8a4c']] },
+  przystanki: { t: 'Przystanki', g: 'dojazd', z: 30, on: true, sw: () => '#c8177a', kind: 'pt', style: stopStyle, legend: [['tramwaj', '#c8177a'], ['autobus', '#2350a0']] },
+  parkingi: { t: 'Parkingi', g: 'dojazd', z: 15, on: true, sw: () => '#3a6fd1', kind: 'pt', style: parkingStyle, legend: [['publiczny', '#3a6fd1'], ['dla klientów', '#5f8fe0'], ['prywatny', '#8a97a8']] },
+  rowery: { t: 'Rowery', g: 'dojazd', z: 16, on: true, sw: () => '#2f9e5b', kind: 'pt', style: poiStyle('R', '#2f9e5b', 17.6, 18.4) },
+  gastronomia: { t: 'Jedzenie i sklepy', g: 'dojazd', z: 17, on: true, sw: () => '#dd7a1f', kind: 'pt', style: poiStyle('J', '#dd7a1f') },
+  uslugi: { t: 'Usługi', g: 'dojazd', z: 17, on: true, sw: () => '#55657c', kind: 'pt', style: poiStyle('U', '#55657c', 17, 18) },
   bariery: { t: 'Bariery (płoty, bramy)', g: 'analizy', z: 7, on: false, sw: () => '#b91c1c', kind: 'ln', style: () => cached('bar', () => new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#b91c1c', width: 1.5 }), image: new ol.style.RegularShape({ points: 4, radius: 4, angle: Math.PI / 4, fill: new ol.style.Fill({ color: '#b91c1c' }) }) })) },
-  siec: { t: 'Sieć piesza (graf tras)', g: 'analizy', z: 9, on: false, sw: () => '#ff8a00', kind: 'ln', graph: true, note: 'kolor = spójność' },
+  siec: { t: 'Sieć piesza (graf tras)', g: 'analizy', z: 9, on: false, sw: () => '#f2a900', kind: 'ln', graph: true, note: 'kolor = spójność' },
   dzialki: { t: 'Działki ewidencyjne', g: 'urzedowe', z: 10, on: false, sw: () => '#e11d48', kind: 'ln', wms: { url: 'https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', params: { LAYERS: 'dzialki,numery_dzialek', VERSION: '1.1.1', FORMAT: 'image/png', TRANSPARENT: true } }, note: 'KIEG, od zoomu 16' },
   budynki_egib: { t: 'Budynki z ewidencji', g: 'urzedowe', z: 10, on: false, sw: () => '#9333ea', kind: 'ln', wms: { url: 'https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEwidencjiGruntow', params: { LAYERS: 'budynki', VERSION: '1.1.1', FORMAT: 'image/png', TRANSPARENT: true } }, note: 'KIEG' },
 };
@@ -193,8 +214,8 @@ for (const [id, L] of Object.entries(LAYERS)) {
   map.addLayer(L.ol);
 }
 // etykiety budynków i ulic osobno, z odrzucaniem kolizji
-const labelLayer = new ol.layer.Vector({ source: LAYERS.budynki_uj.src, zIndex: 90, declutter: true, style: (f, r) => { const s = ujStyle(f, r); return s.slice(1); } });
-LAYERS.budynki_uj.ol.setStyle((f, r) => ujStyle(f, r)[0]);
+const labelLayer = new ol.layer.Vector({ source: LAYERS.budynki_uj.src, zIndex: 90, declutter: true, style: (f, r) => ujStyle(f, r).slice(2) });
+LAYERS.budynki_uj.ol.setStyle((f, r) => ujStyle(f, r).slice(0, 2));
 map.addLayer(labelLayer);
 const streetLbl = new ol.layer.Vector({ source: LAYERS.drogi.src, zIndex: 89, declutter: true, minZoom: 16, style: (f, r) => { const s = roadStyle(f, r); return s ? s.filter(x => x.getText()) : null; } });
 LAYERS.drogi.ol.setStyle((f, r) => { const s = roadStyle(f, r); return s ? s.filter(x => !x.getText()) : null; });
@@ -204,22 +225,22 @@ map.addLayer(streetLbl);
 const selSrc = new ol.source.Vector();
 map.addLayer(new ol.layer.Vector({ source: selSrc, zIndex: 95, style: f => {
   const t = f.getGeometry().getType();
-  if (t === 'Point') return new ol.style.Style({ image: new ol.style.Circle({ radius: 14, stroke: new ol.style.Stroke({ color: '#ffb000', width: 4 }), fill: new ol.style.Fill({ color: 'rgba(255,176,0,.15)' }) }) });
-  return [new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#fff', width: 7 }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#ffb000', width: 4 }), fill: new ol.style.Fill({ color: 'rgba(255,176,0,.12)' }) })];
+  if (t === 'Point') return new ol.style.Style({ image: new ol.style.Circle({ radius: 14, stroke: new ol.style.Stroke({ color: '#f2a900', width: 4 }), fill: new ol.style.Fill({ color: 'rgba(255,176,0,.15)' }) }) });
+  return [new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#fff', width: 7 }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#f2a900', width: 4 }), fill: new ol.style.Fill({ color: 'rgba(255,176,0,.12)' }) })];
 } }));
 const routeSrc = new ol.source.Vector();
 const routeLayer = new ol.layer.Vector({ source: routeSrc, zIndex: 96, updateWhileAnimating: true, updateWhileInteracting: true, style: f => {
   const k = f.get('k');
-  if (k === 'line') return [new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#fff', width: 10, lineCap: 'round', lineJoin: 'round' }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#ff8a00', width: 6, lineCap: 'round', lineJoin: 'round' }) })];
+  if (k === 'line') return [new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#14284b', width: 11, lineCap: 'round', lineJoin: 'round' }) }), new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#f2a900', width: 6.5, lineCap: 'round', lineJoin: 'round' }) })];
   if (k === 'steps') return new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#7a3d12', width: 4, lineDash: [2, 4] }) });
-  if (k === 'off') return new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#ff8a00', width: 3, lineDash: [2, 6], lineCap: 'round' }) });
-  if (k === 'step') return new ol.style.Style({ image: new ol.style.Circle({ radius: 9, fill: new ol.style.Fill({ color: '#ff8a00' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }) });
-  if (k === 'A' || k === 'B') return new ol.style.Style({ zIndex: 100, image: new ol.style.Circle({ radius: 12, fill: new ol.style.Fill({ color: k === 'A' ? '#16a34a' : '#dc2626' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }), text: new ol.style.Text({ text: k, font: '800 13px Overpass, sans-serif', fill: new ol.style.Fill({ color: '#fff' }) }) });
+  if (k === 'off') return new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#f2a900', width: 3, lineDash: [2, 6], lineCap: 'round' }) });
+  if (k === 'step') return new ol.style.Style({ image: new ol.style.Circle({ radius: 9, fill: new ol.style.Fill({ color: '#f2a900' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }) });
+  if (k === 'A' || k === 'B') return new ol.style.Style({ zIndex: 100, image: new ol.style.Circle({ radius: 12, fill: new ol.style.Fill({ color: k === 'A' ? '#1f8a4c' : '#d23a2f' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }), text: new ol.style.Text({ text: k, font: '800 13px "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", sans-serif', fill: new ol.style.Fill({ color: '#fff' }) }) });
   if (k === 'ent') return new ol.style.Style({ image: new ol.style.RegularShape({ points: 4, radius: 9, angle: Math.PI / 4, fill: new ol.style.Fill({ color: '#dc2626' }), stroke: new ol.style.Stroke({ color: '#fff', width: 2.5 }) }) });
 } });
 map.addLayer(routeLayer);
 const measSrc = new ol.source.Vector();
-map.addLayer(new ol.layer.Vector({ source: measSrc, zIndex: 97, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#ff8a00', width: 3, lineDash: [8, 5] }), fill: new ol.style.Fill({ color: 'rgba(255,138,0,.15)' }), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: '#ff8a00' }) }) }) }));
+map.addLayer(new ol.layer.Vector({ source: measSrc, zIndex: 97, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#f2a900', width: 3, lineDash: [8, 5] }), fill: new ol.style.Fill({ color: 'rgba(242,169,0,.15)' }), image: new ol.style.Circle({ radius: 4, fill: new ol.style.Fill({ color: '#f2a900' }) }) }) }));
 const geoSrc = new ol.source.Vector();
 map.addLayer(new ol.layer.Vector({ source: geoSrc, zIndex: 98, style: f => f.get('k') === 'acc' ? new ol.style.Style({ fill: new ol.style.Fill({ color: 'rgba(37,99,235,.12)' }), stroke: new ol.style.Stroke({ color: 'rgba(37,99,235,.5)', width: 1 }) }) : new ol.style.Style({ image: new ol.style.Circle({ radius: 8, fill: new ol.style.Fill({ color: '#2563eb' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }) }) }));
 
@@ -270,7 +291,7 @@ function drawGraph() {
   });
   LAYERS.siec.src.addFeatures(fs);
   LAYERS.siec.ol.setSource(LAYERS.siec.src);
-  LAYERS.siec.ol.setStyle(f => cached('g' + f.get('glowna') + f.get('schody'), () => new ol.style.Style({ stroke: new ol.style.Stroke({ color: !f.get('glowna') ? '#dc2626' : f.get('schody') ? '#7a3d12' : '#ff8a00', width: f.get('glowna') ? 2 : 3.5 }) })));
+  LAYERS.siec.ol.setStyle(f => cached('g' + f.get('glowna') + f.get('schody'), () => new ol.style.Style({ stroke: new ol.style.Stroke({ color: !f.get('glowna') ? '#dc2626' : f.get('schody') ? '#7a3d12' : '#f2a900', width: f.get('glowna') ? 2 : 3.5 }) })));
 }
 LAYERS.siec.ol = new ol.layer.Vector({ zIndex: 19, visible: false }); LAYERS.siec.ol.set('lid', 'siec'); map.addLayer(LAYERS.siec.ol);
 
@@ -282,7 +303,7 @@ const AMEN = { restaurant: 'restauracja', fast_food: 'szybka gastronomia', cafe:
 const ENT = { main: 'Wejście główne', yes: 'Wejście', service: 'Wejście techniczne/boczne', emergency: 'Wyjście ewakuacyjne', exit: 'Wyjście', staircase: 'Wejście na klatkę', home: 'Wejście', secondary: 'Wejście boczne' };
 function titleOf(f) {
   const lid = f.get('_lid'), p = f.getProperties();
-  if (lid === 'budynki_uj') return p.nazwa || (p['addr:street'] ? `Budynek UJ, ${p['addr:street']} ${p['addr:housenumber'] || ''}`.trim() : 'Budynek UJ');
+  if (lid === 'budynki_uj') return ((p.jednostki || '').split(';').map(x => x.trim()).find(x => /^Wydział /.test(x) && x !== p.nazwa && /^Biblioteka/.test(p.nazwa || '')) || (p.nazwa || '').replace(/ Uniwersytetu Jagiellońskiego$/, '')) || (p['addr:street'] ? `Budynek UJ, ${p['addr:street']} ${p['addr:housenumber'] || ''}`.trim() : 'Budynek UJ');
   if (lid === 'wejscia') return (ENT[p.entrance] || 'Wejście') + (p.budynek ? ' – ' + p.budynek : '');
   if (lid === 'parkingi') return p.name || (p.access === 'private' ? 'Parking prywatny' : p.access === 'customers' ? 'Parking dla klientów' : 'Parking');
   if (lid === 'przystanki') return p.name || 'Przystanek';
@@ -298,7 +319,7 @@ function subOf(f) {
   else if (lid === 'parkingi') { bits.push({ private: 'prywatny', customers: 'dla klientów', yes: 'publiczny', permissive: 'udostępniony' }[p.access] || 'dostęp: brak danych'); if (p.capacity) bits.push(p.capacity + ' miejsc'); if (p.fee) bits.push(p.fee === 'yes' ? 'płatny' : 'bezpłatny'); }
   else if (p.amenity && AMEN[p.amenity] && p.name) bits.push(AMEN[p.amenity]);
   if (p.opening_hours) bits.push(hours(p.opening_hours));
-  return bits.join(' · ');
+  return bits.join(', ');
 }
 const isTram = f => f.get('tram') === 'yes' || f.get('railway') === 'tram_stop' || (!f.get('bus') && /t$/i.test(f.get('ref') || ''));
 const hours = s => String(s).replace(/Mo-Fr/g, 'pn–pt').replace(/Mo-Sa/g, 'pn–sob').replace(/Mo-Su/g, 'codziennie').replace(/\bSa\b/g, 'sob').replace(/\bSu\b/g, 'nd').replace(/\bPH\b/g, 'święta').replace(/\boff\b/g, 'zamknięte').replace(/;/g, ',');
@@ -321,16 +342,16 @@ function buildIndex() {
 
 /* ---------- Szukaj ---------- */
 const $q = $('#q'), $res = $('#results');
-const QUICK = [['Wydziały', 'budynki_uj'], ['Przystanki', 'przystanki'], ['Parkingi', 'parkingi'], ['Jedzenie', 'gastronomia'], ['Biblioteki', 'q:biblioteka'], ['Bankomaty', 'q:bankomat'], ['Toalety', 'q:toaleta'], ['Rowery', 'rowery']];
-function renderQuick() { $('#quick').innerHTML = QUICK.map(([n, v]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join(''); }
+const QUICK = [['Budynki UJ', 'budynki_uj'], ['Przystanki', 'przystanki'], ['Parkingi', 'parkingi'], ['Jedzenie', 'gastronomia'], ['Biblioteki', 'q:biblioteka'], ['Bankomaty', 'q:bankomat'], ['Toalety', 'q:toaleta'], ['Rowery', 'rowery']];
+function renderQuick() { $('#quick').innerHTML = QUICK.map(([n, v]) => `<button data-v="${esc(v)}">${esc(n)}</button>`).join(''); if (!$q.value) { const items = ALL.filter(x => x.id === 'budynki_uj' && x.f.get('nazwa')).sort((a, b) => a.title.localeCompare(b.title, 'pl')); renderResults(items, 'Wydziały i instytuty'); } }
 $('#quick').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; if (v.startsWith('q:')) { $q.value = v.slice(2); search(); } else { $q.value = ''; listLayer(v); } });
 function listLayer(id) {
   const items = ALL.filter(x => x.id === id).sort((a, b) => a.title.localeCompare(b.title, 'pl'));
   renderResults(items, LAYERS[id].t);
 }
-function swHtml(id) { const L = LAYERS[id]; return `<i class="sw ${L.kind || ''}" style="background:${L.sw()}"></i>`; }
+function swHtml(id, f) { const L = LAYERS[id]; const col = id === 'budynki_uj' && f ? facultyColor(f) : L.sw(); return `<i class="sw ${id === 'drogi' ? 'ln' : L.kind || ''}" style="background:${col}${id === 'drogi' ? ';box-shadow:inset 0 0 0 1.5px #c9d1cd' : ''}"></i>`; }
 function renderResults(items, head) {
-  $res.innerHTML = (head ? `<div class="h2">${esc(head)} (${items.length})</div>` : '') + (items.length ? items.slice(0, 80).map((x, i) => `<button class="res" data-i="${ALL.indexOf(x)}">${swHtml(x.id)}<span><b>${esc(x.title)}</b><small>${esc(x.sub || KIND[x.id])}</small></span></button>`).join('') : '<p class="muted">Nic nie znaleziono. Spróbuj innej nazwy, numeru budynku albo wpisz współrzędne, np. 50.0276, 19.9045.</p>');
+  $res.innerHTML = (head ? `<div class="h2">${esc(head)} (${items.length})</div>` : '') + (items.length ? items.slice(0, 80).map((x, i) => `<button class="res" data-i="${ALL.indexOf(x)}">${swHtml(x.id, x.f)}<span><b>${esc(x.title)}</b><small>${esc(x.sub && x.sub !== x.title && !x.sub.startsWith(x.title) ? x.sub.replace(x.title + '; ', '') : KIND[x.id])}</small></span></button>`).join('') : '<p class="muted">Nic nie znaleziono. Spróbuj innej nazwy, numeru budynku albo wpisz współrzędne, np. 50.0276, 19.9045.</p>');
 }
 function parseCoords(s) {
   const m = s.replace(/,(?=\d)/g, '.').match(/(-?\d+(?:\.\d+)?)[\s;,]+(-?\d+(?:\.\d+)?)/); if (!m) return null;
@@ -342,14 +363,14 @@ function parseCoords(s) {
 }
 function search() {
   const s = $q.value.trim();
-  if (!s) { $res.innerHTML = ''; return; }
+  if (!s) { renderQuick(); return; }
   const ll = parseCoords(s);
   if (ll) { $res.innerHTML = `<button class="res" data-ll="${ll[0]},${ll[1]}"><i class="sw pt" style="background:#ff8a00"></i><span><b>Przejdź do współrzędnych</b><small>${esc(CRS[0].f(ll))}</small></span></button>`; return; }
   const q = norm(s), words = q.split(/\s+/).filter(Boolean);
   const hit = ALL.map(x => { let sc = 0; for (const w of words) { const i = x.key.indexOf(w); if (i < 0) return null; sc += i === 0 ? 3 : x.key.includes(' ' + w) ? 2 : 1; } if (norm(x.title).startsWith(q)) sc += 5; sc += { budynki_uj: 3, przystanki: 2, parkingi: 1 }[x.id] || 0; return [sc, x]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map(x => x[1]);
   renderResults(hit);
 }
-$q.addEventListener('input', search);
+$q.addEventListener('input', () => { if (currentTab !== 'szukaj') switchTab('szukaj'); search(); });
 $q.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $res.querySelector('.res'); if (b) b.click(); } });
 $res.addEventListener('click', e => {
   const b = e.target.closest('.res'); if (!b) return;
@@ -363,7 +384,7 @@ const fitPad = () => innerWidth <= 820 ? [70, 30, Math.round(innerHeight * 0.48)
 /* ---------- Drzewo warstw i podkłady ---------- */
 function syncBaseUI() { $$('#basemaps input').forEach(i => i.checked = i.value === baseId); }
 function renderBase() {
-  $('#basemaps').innerHTML = basemapDefs.map(b => `<label><input type="radio" name="base" value="${b.id}" ${b.id === baseId ? 'checked' : ''}>${esc(b.name)}<small>${esc(b.note)}</small></label>`).join('');
+  $('#basemaps').innerHTML = basemapDefs.map(b => `<label title="${esc(b.note)}"><input type="radio" name="base" value="${b.id}" ${b.id === baseId ? 'checked' : ''}><span class="thumb ${b.id}"></span>${esc(b.name)}<small>${esc(b.note)}</small></label>`).join('');
 }
 $('#basemaps').addEventListener('change', e => setBase(e.target.value));
 const ICO = { table: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></svg>', zoom: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>', op: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 010 16z" class="fill"/></svg>' };
@@ -455,22 +476,23 @@ function anchorLL(f) { const g = f.getGeometry(); const t = g.getType(); const c
 function showCard(f) {
   const p = f.getProperties(), lid = p._lid, ll = anchorLL(f);
   const skip = new Set(['geometry', '_lid', 'osm', 'uj']);
-  const rows = Object.entries(p).filter(([k, v]) => !skip.has(k) && v !== '' && v !== null && v !== undefined);
+  const rows = Object.entries(p).filter(([k, v]) => !skip.has(k) && k[0] !== '_' && v !== '' && v !== null && v !== undefined);
   const gi = geomInfo(f);
   const osm = p.osm ? `https://www.openstreetmap.org/${p.osm}` : null;
   const canRoute = ['budynki_uj', 'budynki', 'przystanki', 'parkingi', 'gastronomia', 'uslugi', 'rowery', 'wejscia'].includes(lid);
   const ents = lid === 'budynki_uj' || lid === 'budynki' ? entrancesOf(f) : [];
-  $card.innerHTML = `<button class="iconbtn close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <h3>${esc(titleOf(f))}</h3><div class="kind">${esc(KIND[lid] || '')}${subOf(f) ? ' · ' + esc(subOf(f)) : ''}</div>
+  const heroCol = lid === 'budynki_uj' ? facultyColor(f) : (LAYERS[lid] && LAYERS[lid].sw ? LAYERS[lid].sw() : 'var(--acc)');
+  $card.innerHTML = `<div class="hero" style="background:${heroCol}"></div><button class="iconbtn close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h3>${esc(titleOf(f))}</h3><div class="kind">${esc(KIND[lid] || '')}${subOf(f) ? ', ' + esc(subOf(f)) : ''}</div>
   ${lid === 'przystanki' ? '<div id="cardDeps"></div>' : ''}
   ${lid === 'budynki_uj' || lid === 'budynki' ? `<p class="muted">${ents.length ? `Wejścia w OSM: ${ents.length} (${ents.filter(e => e.get('entrance') === 'main').length} główne${ents.some(e => e.get('wheelchair') === 'yes') ? ', w tym bez barier' : ''}).` : 'Brak wejść opisanych w OSM: trasa prowadzi do najbliższego punktu przy budynku.'}</p>` : ''}
   <div class="btns">${canRoute ? `<button class="pri" data-c="to">Prowadź tutaj</button><button data-c="from">Start stąd</button>` : ''}<button data-c="table">W tabeli</button>${osm ? `<a href="${osm}" target="_blank" rel="noopener">OSM</a>` : ''}<a href="https://www.google.com/maps/dir/?api=1&destination=${ll[1].toFixed(6)},${ll[0].toFixed(6)}&travelmode=walking" target="_blank" rel="noopener">Google Maps</a></div>
-  <table class="attrs"><tbody>
+  <details${lid === 'przystanki' || lid === 'budynki_uj' ? '' : ' open'}><summary>Atrybuty i współrzędne</summary><table class="attrs"><tbody>
   <tr><th>współrzędne</th><td class="coordline">${esc(CRS[0].f(ll))}<br>${esc(CRS[2].f(ll))} (PUWG 1992)</td></tr>
   ${gi ? `<tr><th>${esc(gi[0])}</th><td>${esc(gi[1])}</td></tr>` : ''}
   ${p.osm ? `<tr><th>osm</th><td>${esc(p.osm)}</td></tr>` : ''}
   ${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${/^https?:\/\//.test(String(v)) ? `<a href="${esc(v)}" target="_blank" rel="noopener">${esc(v)}</a>` : esc(v)}</td></tr>`).join('')}
-  </tbody></table>`;
+  </tbody></table></details>`;
   $card.hidden = false;
   $card.querySelector('.close').onclick = closeCard;
   $card.querySelector('.btns').onclick = e => {
@@ -483,8 +505,8 @@ function showCard(f) {
 }
 function showPoint(ll) {
   selected = null; selSrc.clear(); selSrc.addFeature(new ol.Feature(new ol.geom.Point(fromLL(ll))));
-  $card.innerHTML = `<button class="iconbtn close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><h3>Wskazany punkt</h3>
-  <table class="attrs"><tbody>${CRS.map(c => `<tr><th>${esc(c.name)}</th><td class="coordline">${esc(c.f(ll))}</td></tr>`).join('')}</tbody></table>
+  $card.innerHTML = `<button class="iconbtn close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div class="hero" style="background:var(--route)"></div><h3>Wskazany punkt</h3><div class="kind">Współrzędne w czterech układach</div>
+  <details open><summary>Współrzędne</summary><table class="attrs"><tbody>${CRS.map(c => `<tr><th>${esc(c.name)}</th><td class="coordline">${esc(c.f(ll))}</td></tr>`).join('')}</tbody></table></details>
   <div class="btns"><button class="pri" data-c="to">Prowadź tutaj</button><button data-c="from">Start stąd</button><button data-c="copy">Kopiuj współrzędne</button>${LAYERS.dzialki.vis ? '<button data-c="dz">Działka (KIEG)</button>' : ''}</div><div id="gfi"></div>`;
   $card.hidden = false;
   $card.querySelector('.close').onclick = closeCard;
@@ -525,7 +547,7 @@ $('#toolbar').addEventListener('click', e => {
   if (b.dataset.act === 'link') { permalink(true); navigator.clipboard?.writeText(location.href).then(() => toast('Link do widoku skopiowany.'), () => toast(location.href, 5000)); }
 });
 function startMeasure(t) {
-  draw = new ol.interaction.Draw({ source: measSrc, type: t === 'line' ? 'LineString' : 'Polygon', style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#ff8a00', width: 3, lineDash: [8, 5] }), fill: new ol.style.Fill({ color: 'rgba(255,138,0,.12)' }), image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: '#ff8a00' }), stroke: new ol.style.Stroke({ color: '#fff', width: 2 }) }) }) });
+  draw = new ol.interaction.Draw({ source: measSrc, type: t === 'line' ? 'LineString' : 'Polygon', style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#f2a900', width: 3, lineDash: [8, 5] }), fill: new ol.style.Fill({ color: 'rgba(242,169,0,.12)' }), image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: '#f2a900' }), stroke: new ol.style.Stroke({ color: '#fff', width: 2 }) }) }) });
   map.addInteraction(draw);
   hint(t === 'line' ? 'Klikaj kolejne punkty. Dwuklik kończy pomiar.' : 'Obrysuj obszar. Dwuklik zamyka wielokąt.');
   let tipEl, tip, lis;
@@ -546,7 +568,7 @@ function exportPNG() {
     const ctx = out.getContext('2d'); ctx.fillStyle = isDark() ? '#0f1c23' : '#f4f3ec'; ctx.fillRect(0, 0, out.width, out.height);
     $$('#map .ol-layer canvas').forEach(c => { if (c.width > 0) { const o = c.parentNode.style.opacity || c.style.opacity; ctx.globalAlpha = o === '' ? 1 : +o; const tr = c.style.transform; const m = tr && tr.match(/^matrix\(([^(]*)\)$/); if (m) ctx.setTransform(...m[1].split(',').map(Number)); else ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, 0, 0); } });
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-    ctx.font = `${12 * devicePixelRatio}px Overpass, sans-serif`; ctx.fillStyle = '#13242e'; ctx.fillText('Geoportal Kampusu 600-lecia UJ · © OpenStreetMap', 10 * devicePixelRatio, out.height - 10 * devicePixelRatio);
+    ctx.font = `${12 * devicePixelRatio}px "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", sans-serif`; ctx.fillStyle = '#13242e'; ctx.fillText('Geoportal Kampusu 600-lecia UJ · © OpenStreetMap', 10 * devicePixelRatio, out.height - 10 * devicePixelRatio);
     try { out.toBlob(b => { if (!b) return toast('Nie udało się zapisać obrazu.'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'kampus-uj-mapa.png'; a.click(); }); }
     catch (e) { toast('Ten podkład nie pozwala na zapis obrazu. Przełącz na OpenStreetMap lub plan wektorowy.', 4500); }
   });
@@ -583,7 +605,7 @@ function updateScale() {
   const res = view.getResolution(), c = toLL(view.getCenter());
   const ground = res * Math.cos(c[1] * Math.PI / 180);
   const scale = ground * 96 / 0.0254;
-  $('#scaleTxt').textContent = `1:${Math.round(scale / 10) * 10 >= 10000 ? Math.round(scale / 100) * 100 : Math.round(scale / 10) * 10}  ·  zoom ${view.getZoom().toFixed(1)}`;
+  $('#scaleTxt').textContent = `1:${(Math.round(scale / 10) * 10 >= 10000 ? Math.round(scale / 100) * 100 : Math.round(scale / 10) * 10).toLocaleString('pl-PL')}`;
 }
 view.on('change:resolution', updateScale); view.on('change:center', updateScale);
 
@@ -802,7 +824,7 @@ $('#sheetToggle').addEventListener('click', () => $('#side').classList.toggle('c
 let plTimer = null;
 function permalink(now) {
   const run = () => { const c = toLL(view.getCenter()); const pt = x => x.f && x.f.get('osm') ? x.f.get('osm').replace('/', '-') : (x.ll || anchorLL(x.f)).map(v => v.toFixed(6)).reverse().join(',');
-    const rt = A && B ? `?trasa=${pt(A)};${pt(B)};${profile}` : '';
+    const rt = A && B ? `?trasa=${pt(A)};${pt(B)};${profile}` : routeParamDone ? '' : location.search;
     const h = `${location.pathname}${rt}#${view.getZoom().toFixed(2)}/${c[1].toFixed(5)}/${c[0].toFixed(5)}/${baseId}${selected && selected.get('osm') ? '/' + selected.get('osm').replace('/', '-') : ''}`; try { history.replaceState(null, '', h); } catch (e) {} };
   clearTimeout(plTimer); if (now) run(); else plTimer = setTimeout(run, 400);
 }
@@ -810,11 +832,13 @@ view.on('change', () => permalink());
 let hashSel = null;
 (function readHash() {
   const m = location.hash.match(/^#([\d.]+)\/([\d.]+)\/([\d.]+)(?:\/(\w+))?(?:\/((?:node|way|relation)-\d+))?/);
-  if (m) { view.setZoom(+m[1]); view.setCenter(fromLL([+m[3], +m[2]])); if (m[4] && basemapDefs.some(b => b.id === m[4])) baseId = m[4]; hashSel = m[5] ? m[5].replace('-', '/') : null; }
-  else baseId = store.get('base', CFG.base || 'osm');
+  if (m) { view.setZoom(+m[1]); view.setCenter(fromLL([+m[3], +m[2]])); baseId = m[4] && basemapDefs.some(b => b.id === m[4]) ? m[4] : store.get('base2', CFG.base || 'plan'); hashSel = m[5] ? m[5].replace('-', '/') : null; }
+  else baseId = store.get('base2', CFG.base || 'plan');
 })();
 function findOsm(id) { for (const L of Object.values(LAYERS)) { if (!L.src || L.graph) continue; const f = L.src.getFeatures().find(x => x.get('osm') === id); if (f) return f; } return null; }
+var routeParamDone = false;
 function applyRouteParam() {
+  routeParamDone = true;
   const m = new URLSearchParams(location.search).get('trasa'); if (!m) return;
   const [a, b, p] = m.split(';');
   const parse = s => { if (!s) return null; const o = s.match(/^(node|way|relation)-(\d+)$/); if (o) { const f = findOsm(o[1] + '/' + o[2]); return f ? { f } : null; } const ll = s.split(',').map(Number); return ll.length === 2 && ll.every(isFinite) ? { ll: [ll[1], ll[0]] } : null; };
@@ -830,5 +854,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape') { if (tool !== 'info'
 if (innerWidth <= 820) $('#side').classList.add('collapsed');
 
 renderBase(); setBase(baseId); updateScale(); renderTree(); loadData();
+if (!location.hash) view.fit(ol.proj.transformExtent([19.8985, 50.0236, 19.9120, 50.0322], 'EPSG:4326', 'EPSG:3857'), { padding: innerWidth > 820 ? [30, 100, 30, 430] : [20, 74, 170, 14] });
 window.UJGIS = { map, LAYERS, get router() { return router; }, setStart, setEnd, computeRoute, get lastRoute() { return lastRoute; }, ALL, titleOf, setBase, setTool, openTable, selectFeature };
 })();

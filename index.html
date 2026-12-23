@@ -8,30 +8,31 @@
 <meta name="description" content="Mapa GIS Kampusu 600-lecia UJ: budynki, wejścia, przystanki, parkingi, trasy piesze do wejść, odjazdy i pogoda.">
 <link rel="stylesheet" href="lib/ol.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&display=swap">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Panel geoportalu">
     <header class="brand">
-      <div>
-        <h1>Kampus 600-lecia UJ</h1>
-        <p class="sub">Geoportal dla studentów i gości · Ruczaj, Kraków</p>
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="3" y="18" width="9" height="16" rx="1.5"/><rect x="15.5" y="9" width="9" height="25" rx="1.5"/><rect x="28" y="14" width="9" height="20" rx="1.5"/></svg></span>
+      <div class="brand-txt">
+        <h1>Kampus 600-lecia</h1>
+        <p class="sub">Uniwersytet Jagielloński, Ruczaj</p>
       </div>
-      <button class="iconbtn sheet-toggle" id="sheetToggle" aria-label="Zwiń lub rozwiń panel" title="Zwiń/rozwiń panel"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      <p class="wx" id="wx" hidden></p>
+      <button class="iconbtn sheet-toggle" id="sheetToggle" aria-label="Zwiń lub rozwiń panel" title="Zwiń lub rozwiń panel"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
     </header>
-    <p class="wx" id="wx" hidden></p>
+    <div class="field search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg><input id="q" type="search" placeholder="Szukaj wydziału, przystanku, ulicy" aria-label="Szukaj obiektu, adresu lub współrzędnych" autocomplete="off"></div>
     <nav class="tabs" role="tablist" id="tabs">
-      <button role="tab" data-t="szukaj" aria-selected="true">Szukaj</button>
-      <button role="tab" data-t="warstwy" aria-selected="false">Warstwy</button>
-      <button role="tab" data-t="trasa" aria-selected="false">Trasa</button>
-      <button role="tab" data-t="odjazdy" aria-selected="false">Odjazdy</button>
-      <button role="tab" data-t="info" aria-selected="false">Info</button>
+      <button role="tab" data-t="szukaj" aria-selected="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Miejsca</span></button>
+      <button role="tab" data-t="trasa" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5"/></svg><span>Trasa</span></button>
+      <button role="tab" data-t="odjazdy" aria-selected="false"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="15" rx="3"/><path d="M6 11h12M9 21l1.5-3M15 21l-1.5-3M9 14.5h.01M15 14.5h.01"/></svg><span>Odjazdy</span></button>
+      <button role="tab" data-t="warstwy" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span>Warstwy</span></button>
+      <button role="tab" data-t="info" aria-selected="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.4"/></svg><span>O mapie</span></button>
     </nav>
 
     <section class="pane" id="pane-szukaj" role="tabpanel">
-      <div class="field"><input id="q" type="search" placeholder="Wydział, przystanek, ulica albo współrzędne…" aria-label="Szukaj obiektu, adresu lub współrzędnych" autocomplete="off"></div>
       <div class="quick" id="quick"></div>
       <div class="results" id="results" aria-live="polite"></div>
     </section>
@@ -49,10 +50,12 @@
         <button class="swap" id="rtSwap" title="Zamień start i cel" aria-label="Zamień start i cel"><svg viewBox="0 0 24 24"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg></button>
         <div class="rt-row"><span class="pin b">B</span><input id="rtTo" readonly placeholder="Cel: wybierz budynek lub kliknij mapę" aria-label="Cel"><button class="iconbtn" id="rtToPick" title="Wskaż cel na mapie" aria-label="Wskaż cel na mapie"><svg viewBox="0 0 24 24"><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="4"/></svg></button></div>
       </div>
+      <details class="pick"><summary>Wybierz z listy</summary>
       <label class="lbl" for="rtDest">Cel z listy</label>
       <select id="rtDest" aria-label="Wybierz cel z listy"><option value="">— budynek, przystanek, parking —</option></select>
       <label class="lbl" for="rtStartSel">Start z listy</label>
       <select id="rtStartSel" aria-label="Wybierz start z listy"><option value="">— przystanek, parking, budynek —</option></select>
+      </details>
       <div class="seg" role="radiogroup" aria-label="Profil trasy" id="rtProfile">
         <button role="radio" data-p="pieszo" aria-checked="true">Pieszo</button>
         <button role="radio" data-p="bez_schodow" aria-checked="false">Bez schodów</button>
@@ -69,8 +72,8 @@
       <div id="info"></div>
     </section>
 
-    <section class="card" id="card" hidden aria-live="polite"></section>
   </aside>
+  <section class="card" id="card" hidden aria-live="polite"></section>
 
   <main class="mapwrap">
     <div id="map" class="map" tabindex="0" aria-label="Mapa kampusu"></div>
